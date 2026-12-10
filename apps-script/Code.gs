@@ -18,7 +18,7 @@
  */
 
 const SPREADSHEET_ID = '1TVSXdovIUoiR51X72Br7hNTWHClyGNFkVTo2yxrlZGQ';
-const SHEET_NAME = 'Sheet1';          // 시트 탭 이름 (없으면 첫 번째 탭 사용)
+const SHEET_NAME = '시트1';            // 시트 탭 이름 (없으면 첫 번째 탭 사용)
 const HEADER = ['timestamp', 'room_id', 'room_name', 'sender', 'text'];
 const TOKEN = '';                     // 선택: 사무실 설정의 '보안 토큰'과 같은 값. 비우면 토큰 없이 동작
 const MAX_TEXT = 45000;               // 셀 한도(50,000자) 여유분

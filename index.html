@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#18181b">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AI 사무실">
 <title>상아의 AI 사무실</title>
 <style>
   :root {
@@ -323,8 +327,11 @@
 
     <h3>2. 구글 시트 연동 (대화 저장 · 루피 공유)</h3>
     <div class="guide-box">
-      Apps Script 웹앱 주소를 넣으면 대화가 시트에 쌓이고, 루피가 그 시트를 읽고 답글을 달면 이 사무실로 다시 불러옵니다.
-      비워 두면 <b>이 브라우저에만 저장되는 로컬 모드</b>로 그대로 씁니다.
+      <b>3단계면 끝나요</b><br>
+      ① 시트 열기 → <b>확장 프로그램 → Apps Script</b><br>
+      ② <code>downloads/상아_AI_사무실_Code.gs</code> 내용 붙여넣고 저장<br>
+      ③ <b>배포 → 새 배포 → 웹 앱</b> (실행: 나 / 액세스: 모든 사용자) → 나온 <code>/exec</code> 주소를 아래에 붙여넣기<br>
+      넣으면 새 메시지가 시트에 쌓이고, 루피가 단 답글을 60초마다 불러옵니다. 비워 두면 <b>이 브라우저에만 저장되는 로컬 모드</b>로 그대로 씁니다.
     </div>
     <div class="field">
       <label>Apps Script 웹앱 URL (/exec 로 끝나는 주소)</label>
@@ -766,15 +773,16 @@ function jsonpList(url, token) {
   });
 }
 
-// POST 전송 (text/plain = 프리플라이트 없음)
+// POST 전송 (text/plain = 프리플라이트 없음, no-cors = 응답 못 읽어도 전송은 됨)
+// 전송 성공 여부는 뒤이어 시트를 읽어 '확인'하는 쪽으로 판단한다.
 async function postRows(rows) {
   const payload = { action: "append", token: state.scriptToken, rows };
-  const res = await fetch(state.scriptUrl, {
+  await fetch(state.scriptUrl, {
     method: "POST",
+    mode: "no-cors",
     body: JSON.stringify(payload),
     redirect: "follow"
   });
-  if (!res.ok) throw new Error("HTTP " + res.status);
   return true;
 }
 
@@ -811,11 +819,11 @@ async function pushUnsynced() {
   }
 }
 
-// 시트에서 읽어 병합
+// 시트에서 읽어 병합 → { added, rows }
 async function pullFromSheet(silent) {
   if (!state.scriptUrl.trim()) {
     if (!silent) toast("설정에서 Apps Script URL을 먼저 넣어 주세요.");
-    return 0;
+    return { added: 0, rows: [] };
   }
   const data = await jsonpList(state.scriptUrl.trim(), state.scriptToken);
   const rows = Array.isArray(data) ? data : (data && data.rows) || [];
@@ -863,7 +871,29 @@ async function pullFromSheet(silent) {
     persist();
     renderAll();
   }
-  return added;
+  return { added, rows };
+}
+
+// 시트에 실제로 있는 행을 기준으로 '전송 완료' 표시를 맞춘다
+function reconcileSynced(rows) {
+  if (!rows || !rows.length) return 0;
+  const set = new Set(rows.map(r => [r.timestamp, r.room_id, r.sender, r.text].join("|")));
+  let marked = 0;
+  state.rooms.forEach(r => r.messages.forEach(m => {
+    if (m.synced || m.type === "sys" || !m.ts) return;
+    const key = [m.ts, r.id, m.type === "me" ? "상아" : m.sender, m.text].join("|");
+    if (set.has(key)) { m.synced = true; marked++; }
+  }));
+  if (marked) persist();
+  return marked;
+}
+
+function unsyncedCount() {
+  let n = 0;
+  state.rooms.forEach(r => r.messages.forEach(m => {
+    if (!m.synced && m.type !== "sys" && m.ts) n++;
+  }));
+  return n;
 }
 
 function senderIsMe(sender) {
@@ -871,19 +901,31 @@ function senderIsMe(sender) {
   return s === "상아" || s === "me" || s === "나" || s === "user" || s === "사용자";
 }
 
-async function syncNow() {
+async function syncNow(quiet) {
   if (state.syncing) return;
   if (!state.scriptUrl.trim()) { openSettings(); return; }
   state.syncing = true;
   setSync("on", "");
+  let pushErr = null;
   try {
     await pushUnsynced();
-    const added = await pullFromSheet(true);
-    setSync("on", "마지막 동기화 " + nowStr());
-    toast(added ? `새 대화 ${added}개를 불러왔어요 🥒` : "시트와 동기화했어요 (새 대화 없음)");
+  } catch (err) {
+    pushErr = err;
+  }
+  try {
+    const res = await pullFromSheet(true);
+    reconcileSynced(res.rows);
+    const left = unsyncedCount();
+    if (left === 0) {
+      setSync("on", "마지막 동기화 " + nowStr());
+      if (!quiet) toast(res.added ? `새 대화 ${res.added}개를 불러왔어요 🥒` : "시트와 동기화했어요");
+    } else {
+      setSync("err", `아직 ${left}개가 시트에 안 올라갔어요`);
+      if (!quiet) toast(`전송 확인 실패 (남은 ${left}개). Apps Script 배포 권한을 확인해 주세요.`);
+    }
   } catch (err) {
     setSync("err", err.message);
-    toast("동기화 실패: " + err.message);
+    if (!quiet) toast("동기화 실패: " + (pushErr ? pushErr.message + " / " : "") + err.message);
   } finally {
     state.syncing = false;
     renderAll();
@@ -895,9 +937,9 @@ async function testSync() {
   if (!state.scriptUrl.trim()) { toast("Apps Script URL을 먼저 넣어 주세요."); return; }
   toast("연동 확인 중…");
   try {
-    const added = await pullFromSheet(true);
+    const res = await pullFromSheet(true);
     setSync("on", "연결 확인 성공");
-    toast(`연결 성공! 시트에서 ${added}개 새 대화를 확인했어요 ✅`);
+    toast(`연결 성공! 시트 행 ${res.rows.length}개 확인 ✅`);
   } catch (err) {
     setSync("err", err.message);
     toast("연결 실패: " + err.message);
@@ -1166,7 +1208,7 @@ function tryUnlock() {
     document.getElementById("lock-screen").classList.remove("open");
     document.getElementById("pin-input").value = "";
     document.getElementById("lock-err").textContent = "";
-    if (state.scriptUrl.trim()) syncNow();
+    if (state.scriptUrl.trim()) syncNow(true);
   } else {
     document.getElementById("lock-err").textContent = "PIN이 맞지 않아요.";
     document.getElementById("pin-input").value = "";
@@ -1185,14 +1227,14 @@ const locked = checkLock();
 
 if (!locked) {
   if (state.scriptUrl.trim()) {
-    syncNow();
+    syncNow(true);
   }
   if (state.autosync) {
     setInterval(() => {
       if (!state.scriptUrl.trim()) return;
       if (document.hidden) return;
       if (document.getElementById("lock-screen").classList.contains("open")) return;
-      syncNow();
+      syncNow(true);
     }, 60000);
   }
 }
@@ -1200,7 +1242,7 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && state.scriptUrl.trim() && state.autosync &&
       !document.getElementById("lock-screen").classList.contains("open") &&
       !state.syncing) {
-    syncNow();
+    syncNow(true);
   }
 });
 </script>
