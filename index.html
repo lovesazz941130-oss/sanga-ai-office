@@ -145,6 +145,15 @@
   }
   .mention-tag:hover { border-color: var(--accent); color: var(--accent); }
   .mention-tag.pickle { border-color: rgba(34,197,94,0.55); color: #86efac; }
+  .mention-tag.external { border-color: rgba(217,119,6,0.55); color: #fbbf24; }
+  .member-chip.external { border: 1px dashed rgba(217,119,6,0.55); background: transparent; }
+  .member-chip .ext-tag { margin-left: auto; font-size: 0.66rem; color: var(--muted); }
+  .member-div { font-size: 0.72rem; color: var(--muted); font-weight: 700; padding: 4px 8px 0; }
+  .attach-list { display: flex; flex-direction: column; gap: 8px; }
+  .attach-item { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .attach-item .ai-name { font-weight: 800; font-size: 0.9rem; }
+  .attach-item .ai-desc { font-size: 0.76rem; color: var(--muted); }
+  .conclusion-text { width: 100%; min-height: 220px; resize: vertical; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 0.88rem; line-height: 1.55; font-family: inherit; }
   .file-badge {
     font-size: 0.76rem; background: var(--accent-soft); color: #c4b5fd;
     padding: 4px 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px;
@@ -266,6 +275,8 @@
       <button class="icon-btn ghost" style="padding:2px 7px;font-size:0.72rem;" onclick="openSettings()">관리</button>
     </div>
     <div class="member-bar" id="member-bar"></div>
+    <div class="sb-section"><span>외부 AI · 붙이기 연결</span></div>
+    <div class="member-bar" id="external-bar" style="border-top:0;padding-top:0;"></div>
   </aside>
   <div class="sb-scrim" id="sb-scrim" onclick="toggleSidebar(false)"></div>
 
@@ -278,6 +289,9 @@
       <div class="topbar-right">
         <button class="key-pill miss" id="key-status" onclick="openSettings()">API 키 설정 필요</button>
         <button class="sync-pill off" id="sync-status" onclick="syncNow()">시트 미연동</button>
+        <button class="icon-btn" onclick="openAttachPanel()" title="클로드·챗GPT·피클·방글이에게 붙여넣을 문구 복사">🤝 AI 붙이기</button>
+        <button class="icon-btn" onclick="requestClaudeSummary()" title="클로드 팀장에게 정리·결론 요청 문구를 복사해요">🟠 클로드에게 정리 요청</button>
+        <button class="icon-btn" onclick="openClaudeConclusion()" title="클로드가 준 결론을 이 방에 붙여넣어요">📋 클로드 결론 붙여넣기</button>
         <button class="icon-btn" onclick="callPickle()" title="루피에게 이 방 대화를 읽고 답글 달라고 부탁">🥒 피클 부르기</button>
         <button class="icon-btn" onclick="exportChat()">대화 저장</button>
         <button class="icon-btn" onclick="openSettings()">⚙️</button>
@@ -294,7 +308,7 @@
           📎
           <input type="file" id="file-input" accept=".txt,.md,.csv,.json,.html,.log,.tsv" style="display:none;" multiple>
         </label>
-        <textarea id="msg-input" placeholder="@all 전체 회의 · @기획 @작가 @검수 @마케터 · Shift+Enter 줄바꿈"></textarea>
+        <textarea id="msg-input" placeholder="@all 전체 회의 · @기획 @작가 @검수 @마케터 · @클로드 @챗GPT @피클 @방글이(붙이기) · Shift+Enter 줄바꿈"></textarea>
         <button class="send-btn" id="send-btn" onclick="sendMessage()">보내기</button>
       </div>
     </div>
@@ -366,9 +380,42 @@
       <button class="icon-btn" onclick="addAgentRow()" style="align-self:flex-start;margin-top:4px;">+ AI 팀원 추가</button>
     </div>
 
+    <h3>5. 외부 AI · 셋톡식 붙이기 (API 키 없이 연결)</h3>
+    <div class="guide-box">
+      <b>클로드·챗GPT·피클·방글이</b>는 이 앱에서 직접 답하지 않아요. 상단 <b>🤝 AI 붙이기</b>에서 문구를 복사해 각 AI 앱에 붙여넣으면 됩니다.<br>
+      <b>팀장은 클로드</b>예요. 제미나이가 정리하지 않아요. <b>🟠 클로드에게 정리 요청</b>으로 요청 문구를 복사 → 클로드 앱에 붙여넣기 → 받은 결론을 <b>📋 클로드 결론 붙여넣기</b>로 방에 남기면 시트에도 함께 쌓여요.
+    </div>
+
     <div class="modal-actions">
       <button class="icon-btn" onclick="closeSettings()">닫기</button>
       <button class="icon-btn primary" onclick="saveSettings()">저장하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- AI 붙이기 -->
+<div class="modal-backdrop" id="attach-modal">
+  <div class="modal">
+    <h2>🤝 AI 붙이기</h2>
+    <div class="guide-box">부를 AI를 고르면 이 방 대화(최근 18개)와 시트 정보가 담긴 문구가 복사돼요. 해당 AI 앱에 붙여넣으면 그 AI가 이 방에 들어온 것처럼 답해요. API 키는 필요 없어요.</div>
+    <div class="attach-list" id="attach-list"></div>
+    <div class="modal-actions">
+      <button class="icon-btn" onclick="closeAttachPanel()">닫기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 클로드 결론 붙여넣기 -->
+<div class="modal-backdrop" id="claude-conclusion-modal">
+  <div class="modal">
+    <h2>📋 클로드 결론 붙여넣기</h2>
+    <div class="guide-box">클로드 앱에서 받은 결론을 아래에 붙여넣고 <b>방에 남기기</b>를 누르면, 발신자 <b>클로드(팀장)</b>로 방에 올라가고 시트에도 함께 저장돼요.</div>
+    <div class="field">
+      <textarea class="conclusion-text" id="claude-conclusion-text" placeholder="클로드가 준 결론을 여기에 붙여넣으세요. 예) 핵심 요약 / 결정 사항 / 다음 할 일 / 결론"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="icon-btn" onclick="closeClaudeConclusion()">닫기</button>
+      <button class="icon-btn primary" onclick="postClaudeConclusion()">방에 남기기</button>
     </div>
   </div>
 </div>
@@ -422,12 +469,21 @@ const DEFAULT_AGENTS = [
   }
 ];
 
+/* ── 외부 AI (셋톡식 붙이기 연결 · Gemini로 직접 호출하지 않음) ──
+   클로드가 팀장(정리·결론 담당)이고, 제미나이는 정리하지 않는다. */
+const EXTERNAL_AIS = [
+  { id: "claude", name: "클로드", emoji: "🟠", color: "#d97706", app: "클로드 앱", desc: "팀장 · 정리하고 결론을 내요", leader: true },
+  { id: "chatgpt", name: "챗GPT", emoji: "💚", color: "#10a37f", app: "ChatGPT 앱", desc: "아이디어·초안", leader: false },
+  { id: "pickle", name: "피클", emoji: "🥒", color: "#22c55e", app: "피클(루피) 앱", desc: "피클(루피) · 일정·할 일", leader: false },
+  { id: "banglee", name: "방글이", emoji: "✨", color: "#7c6cf6", app: "Muse 채팅", desc: "방글이(Muse) · 원고·업무 정리", leader: false }
+];
+
 const DEFAULT_ROOMS = [
   { id: "room-blog", name: "📝 블로그 원고 회의실", messages: [
-    { type: "sys", text: "팀원들이 대기 중이에요! 주제를 던지고 @all 또는 @기획 @작가 @검수 를 불러 보세요.", time: "" }
+    { type: "sys", text: "팀원들이 대기 중이에요! 주제를 던지고 @all 또는 @기획 @작가 @검수 를 불러 보세요. @클로드 @챗GPT @피클 @방글이는 상단 'AI 붙이기'로 불러요.", time: "" }
   ]},
   { id: "room-ads", name: "📣 인스타 · 광고 기획실", messages: [
-    { type: "sys", text: "카드뉴스 카피나 광고 소재 아이디어를 @all 로 같이 회의해 보세요!", time: "" }
+    { type: "sys", text: "카드뉴스 카피나 광고 소재 아이디어를 @all 로 같이 회의해 보세요! @클로드 @챗GPT @피클 @방글이는 상단 'AI 붙이기'로 불러요.", time: "" }
   ]}
 ];
 
@@ -563,6 +619,37 @@ function renderAll() {
   pk.onclick = () => callPickle();
   men.appendChild(pk);
 
+  // 외부 AI (붙이기 연결 · Gemini로 직접 호출하지 않음)
+  EXTERNAL_AIS.forEach(a => {
+    const tag = document.createElement("button");
+    tag.className = "mention-tag external";
+    tag.textContent = `${a.emoji} @${a.name}` + (a.leader ? " · 팀장" : "");
+    tag.onclick = () => insertMention("@" + a.name);
+    men.appendChild(tag);
+  });
+  const eb = document.getElementById("external-bar");
+  if (eb) {
+    eb.innerHTML = "";
+    EXTERNAL_AIS.forEach(a => {
+      const chip = document.createElement("div");
+      chip.className = "member-chip external";
+      const av = document.createElement("div");
+      av.className = "avatar";
+      av.style.background = a.color;
+      av.textContent = a.emoji;
+      const sp2 = document.createElement("span");
+      sp2.innerHTML = "<strong>@" + escapeHtml(a.name) + "</strong>" + (a.leader ? " · 팀장" : "");
+      const tg = document.createElement("span");
+      tg.className = "ext-tag";
+      tg.textContent = "붙이기";
+      chip.appendChild(av);
+      chip.appendChild(sp2);
+      chip.appendChild(tg);
+      chip.onclick = () => { insertMention("@" + a.name); toggleSidebar(false); };
+      eb.appendChild(chip);
+    });
+  }
+
   // 현재 방
   let room = state.rooms.find(r => r.id === state.activeRoomId);
   if (!room) { room = state.rooms[0]; state.activeRoomId = room.id; }
@@ -583,7 +670,7 @@ function renderAll() {
     const isMe = m.type === "me";
     const row = document.createElement("div");
     row.className = "msg-row " + (isMe ? "me" : "ai");
-    const ag = state.agents.find(a => a.name === m.sender);
+    const ag = state.agents.find(a => a.name === m.sender) || EXTERNAL_AIS.find(a => a.name === m.sender);
     if (!isMe) {
       const av = document.createElement("div");
       av.className = "avatar";
@@ -735,6 +822,108 @@ function callPickle() {
   const text = `[AI사무실] 방: ${room.name} / 시트ID: ${sheetId} — 대화 읽고 답글 달아줘`;
   copyText(text, null);
   toast("루피 부르는 문구를 복사했어요 🥒");
+}
+
+/* ── 외부 AI 붙이기 (셋톡식 · API 키 없이) ── */
+function activeRoom() {
+  return state.rooms.find(r => r.id === state.activeRoomId) || state.rooms[0];
+}
+function recentHistoryText(room, n) {
+  return (room.messages || [])
+    .filter(m => m.type !== "sys")
+    .slice(-(n || 18))
+    .map(m => `${m.sender || "상아"}: ${m.text}`)
+    .join("\n");
+}
+function buildAttachText(ai, room) {
+  const sheetId = state.sheetId.trim() || "(시트ID 미설정)";
+  const history = recentHistoryText(room, 18);
+  return `[AI사무실] 방: ${room.name} / 시트ID: ${sheetId}\n` +
+    `너는 지금부터 이 방의 AI 팀원 "${ai.name}"이야. ${ai.desc} 역할을 맡아줘.\n` +
+    `아래 대화를 읽고 ${ai.name} 입장에서 한국어로 답해줘. 사실·수치·업체명을 바꾸지 말고, 없는 내용은 만들지 마. 의료·광고법 위험 표현이 있으면 짚어줘.\n` +
+    `답은 복사해서 이 방에 붙여넣거나, 시트에 sender "${ai.name}"으로 남겨줘.\n\n` +
+    `── 최근 대화 ──\n${history || "(아직 대화가 없어요)"}`;
+}
+function attachAI(id) {
+  const ai = EXTERNAL_AIS.find(a => a.id === id);
+  if (!ai) return;
+  const room = activeRoom();
+  copyText(buildAttachText(ai, room));
+  toast(`${ai.emoji} ${ai.name} 붙이기 문구를 복사했어요. ${ai.app}에 붙여넣어 주세요.`);
+}
+function openAttachPanel() {
+  const list = document.getElementById("attach-list");
+  list.innerHTML = "";
+  EXTERNAL_AIS.forEach(ai => {
+    const item = document.createElement("div");
+    item.className = "attach-item";
+    const av = document.createElement("div");
+    av.className = "avatar";
+    av.style.background = ai.color;
+    av.textContent = ai.emoji;
+    const tx = document.createElement("div");
+    tx.style.flex = "1";
+    const nm = document.createElement("div");
+    nm.className = "ai-name";
+    nm.textContent = ai.name + (ai.leader ? " · 팀장" : "");
+    const ds = document.createElement("div");
+    ds.className = "ai-desc";
+    ds.textContent = ai.desc + " · " + ai.app + "에 붙여넣기";
+    tx.appendChild(nm);
+    tx.appendChild(ds);
+    const btn = document.createElement("button");
+    btn.className = "icon-btn primary";
+    btn.textContent = "문구 복사";
+    btn.onclick = () => attachAI(ai.id);
+    item.appendChild(av);
+    item.appendChild(tx);
+    item.appendChild(btn);
+    list.appendChild(item);
+  });
+  document.getElementById("attach-modal").classList.add("open");
+}
+function closeAttachPanel() {
+  document.getElementById("attach-modal").classList.remove("open");
+}
+
+/* ── 클로드 팀장 정리 (제미나이가 정리하지 않음) ── */
+function buildClaudeSummaryRequest(room) {
+  const sheetId = state.sheetId.trim() || "(시트ID 미설정)";
+  const history = recentHistoryText(room, 18);
+  return `[AI사무실] 방: ${room.name} / 시트ID: ${sheetId}\n` +
+    `너는 이 방의 팀장 클로드야. 아래 대화를 읽고 정리해서 결론을 내줘. 제미나이가 아니라 네가 정리하는 거야.\n` +
+    `형식은 이렇게 해줘.\n` +
+    `1. 핵심 요약 (5줄 이내)\n` +
+    `2. 결정 사항\n` +
+    `3. 다음 할 일 (담당·기한이 있으면 함께)\n` +
+    `4. 결론 (한 문단으로 정리)\n` +
+    `사실·수치·업체명을 바꾸지 말고, 없는 내용은 만들지 마. 의료·광고법 위험 표현이 있으면 짚어줘.\n\n` +
+    `── 최근 대화 ──\n${history || "(아직 대화가 없어요)"}`;
+}
+function requestClaudeSummary() {
+  const room = activeRoom();
+  copyText(buildClaudeSummaryRequest(room));
+  toast("🟠 클로드 정리 요청을 복사했어요. 클로드 앱에 붙여넣고, 받은 결론은 '클로드 결론 붙여넣기'로 넣어 주세요.");
+}
+function openClaudeConclusion() {
+  document.getElementById("claude-conclusion-modal").classList.add("open");
+  setTimeout(() => document.getElementById("claude-conclusion-text").focus(), 150);
+}
+function closeClaudeConclusion() {
+  document.getElementById("claude-conclusion-modal").classList.remove("open");
+}
+function postClaudeConclusion() {
+  const ta = document.getElementById("claude-conclusion-text");
+  const text = ta.value.trim();
+  if (!text) { toast("붙여넣을 클로드 결론이 비어 있어요."); return; }
+  const room = activeRoom();
+  room.messages.push({ id: uid(), type: "ai", sender: "클로드", text, ts: stamp(), time: nowStr(), synced: false });
+  ta.value = "";
+  persist();
+  renderAll();
+  closeClaudeConclusion();
+  if (state.scriptUrl.trim()) pushUnsynced().catch(() => {});
+  toast("🟠 클로드 결론을 방에 남겼어요. 시트에도 저장돼요.");
 }
 
 /* ═══════════ 구글 시트 동기화 ═══════════ */
@@ -991,6 +1180,25 @@ async function sendMessage() {
     state.pendingFiles = [];
   }
 
+  // 외부 AI만 부른 경우: Gemini를 호출하지 않고 붙이기 안내만 남긴다 (Gemini 키가 없어도 동작)
+  const extMentions = EXTERNAL_AIS.filter(a => text.includes("@" + a.name) || (a.id === "pickle" && text.includes("@루피")));
+  const gemMentions = state.agents.filter(a => text.includes("@" + a.name));
+  const isAllMsg = /@all\b/i.test(text) || text.includes("@전체");
+  if (!isAllMsg && extMentions.length > 0 && gemMentions.length === 0) {
+    const roomExt = state.rooms.find(r => r.id === state.activeRoomId);
+    roomExt.messages.push({ id: uid(), type: "me", sender: "상아", text, ts: stamp(), time: nowStr(), synced: false });
+    inp.value = "";
+    persist();
+    renderAll();
+    autoGrow(inp);
+    if (state.scriptUrl.trim()) pushUnsynced().catch(() => {});
+    const names = extMentions.map(a => "@" + a.name).join(" ");
+    roomExt.messages.push({ id: uid(), type: "sys", text: `${names}는 외부 AI라 이 앱에서 직접 답하지 않아요. 상단 '🤝 AI 붙이기'에서 붙이기 문구를 복사해 해당 AI 앱에 붙여넣어 주세요.`, time: "" });
+    persist();
+    renderAll();
+    return;
+  }
+
   if (!state.geminiKey.trim()) {
     const roomPrev = state.rooms.find(r => r.id === state.activeRoomId);
     roomPrev.messages.push({ id: uid(), type: "me", sender: "상아", text, ts: stamp(), time: nowStr(), synced: false });
@@ -1019,6 +1227,12 @@ async function sendMessage() {
   } else {
     targets = state.agents.filter(a => text.includes("@" + a.name));
     if (targets.length === 0) targets = [state.agents[0]];
+  }
+
+  // Gemini 팀원과 외부 AI를 함께 부른 경우: Gemini는 자기 팀원만 답하고, 외부 AI는 붙이기 안내
+  if (extMentions.length > 0) {
+    room.messages.push({ id: uid(), type: "sys", text: `${extMentions.map(a => "@" + a.name).join(" ")}는 외부 AI라 Gemini가 대신 답하지 않아요. '🤝 AI 붙이기'로 따로 불러 주세요.`, time: "" });
+    renderAll();
   }
 
   state.busy = true;
